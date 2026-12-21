@@ -32,6 +32,49 @@ export interface RunMeta {
 
 const logger = useLogger('nuxt-bundle-analyzer')
 
+/** Replaces Nuxt's random build ID, which ends up in the server bundle. As long as a UUID, like the ID it replaces. */
+export const BUILD_ID = 'nuxtbndl-anlz-0000-0000-000000000000'
+
+const PUBLIC_ASSETS_ID = '#nitro-internal-virtual/public-assets-data'
+/** As long as the time of a file, like the times it replaces. */
+const PUBLIC_ASSET_MTIME = new Date(0).toJSON()
+
+/**
+ * Nitro's list of public assets, which it bundles into the server, with a fixed time for every
+ * file and the files sorted. Nitro lists each file's time and adds the files in the order it reads them.
+ */
+export function stablePublicAssets(code: string): string {
+  const assets = JSON.parse(code.slice(code.indexOf('{'), code.lastIndexOf('}') + 1)) as Record<string, { mtime?: string }>
+  const sorted = Object.fromEntries(Object.keys(assets).sort().map(key => [
+    key,
+    { ...assets[key], mtime: assets[key]!.mtime && PUBLIC_ASSET_MTIME },
+  ]))
+  return `export default ${JSON.stringify(sorted, null, 2)};`
+}
+
+/** Replaces the time Nuxt records for the build. As many digits as the times it replaces. */
+const BUILD_TIMESTAMP = 1e12
+
+/** Where Nuxt records the build's ID and time: the files it writes and the copies Nitro serves. */
+export function buildInfoFiles(dirs: { buildDir: string, publicDir: string }, buildAssetsDir: string): string[] {
+  return [
+    join(dirs.buildDir, 'manifest'),
+    join(dirs.publicDir, buildAssetsDir, 'builds'),
+  ]
+    .flatMap(dir => [
+      join(dir, 'latest.json'),
+      join(dir, 'meta', `${BUILD_ID}.json`),
+    ])
+}
+
+async function fixBuildTimestamp(file: string) {
+  const text = await fsp.readFile(file, 'utf8').catch(() => undefined)
+  const info = text && JSON.parse(text) as { timestamp?: unknown }
+  if (info && typeof info.timestamp === 'number') {
+    await fsp.writeFile(file, JSON.stringify({ ...info, timestamp: BUILD_TIMESTAMP }))
+  }
+}
+
 function isAnalyzing(nuxt: Nuxt) {
   const analyze = nuxt.options.build.analyze
   return analyze === true || (typeof analyze === 'object' && analyze.enabled === true)
@@ -86,6 +129,10 @@ export default defineNuxtModule<ModuleOptions>({
     const startTime = Date.now()
     const slug = toSlug(options.name)
     const runDir = join(resolve(nuxt.options.rootDir, options.runsDir ?? defaultRunsDir(nuxt.options.rootDir)), slug)
+
+    // Nuxt copied the build ID into the runtime config before the modules ran.
+    nuxt.options.buildId = BUILD_ID
+    nuxt.options.runtimeConfig.app.buildId = BUILD_ID
 
     // Sonda measures the final, minified output through its source maps. Hidden source maps
     // leave no `sourceMappingURL` comment in the built files.
@@ -166,7 +213,17 @@ export default defineNuxtModule<ModuleOptions>({
           },
           closeBundle: undefined,
         }
-        config.plugins = [...plugins, report] as typeof config.plugins
+        const stable = {
+          name: 'nuxt-bundle-analyzer:stable',
+          // Nuxt has written the build's time in `rollup:before`, and Nitro reads the files once the build starts.
+          async buildStart() {
+            await Promise.all(buildInfoFiles({ buildDir: nuxt.options.buildDir, publicDir }, nuxt.options.app.buildAssetsDir).map(fixBuildTimestamp))
+          },
+          transform: (code: string, id: string) => id.endsWith(PUBLIC_ASSETS_ID)
+            ? stablePublicAssets(code)
+            : undefined,
+        }
+        config.plugins = [...plugins, stable, report] as typeof config.plugins
       })
 
       // Nitro has built the server and copied the client build into its public directory.

@@ -133,6 +133,8 @@ export default defineNuxtModule<ModuleOptions>({
     // Nuxt copied the build ID into the runtime config before the modules ran.
     nuxt.options.buildId = BUILD_ID
     nuxt.options.runtimeConfig.app.buildId = BUILD_ID
+    // Nuxt reads the build's time from here since nuxt/nuxt#37656; earlier versions only write it to the files `buildStart` fixes.
+    ;(nuxt as Nuxt & { _buildTimestamp?: number })._buildTimestamp = BUILD_TIMESTAMP
 
     // Sonda measures the final, minified output through its source maps. Hidden source maps
     // leave no `sourceMappingURL` comment in the built files.

@@ -48,8 +48,8 @@ describe('stablePublicAssets', () => {
       '/a.js': { etag: '"1"', mtime: '2026-12-21T11:39:40.028Z', size: 1 },
     }, null, 2)};`
     expect(stablePublicAssets(code)).toBe(`export default ${JSON.stringify({
-      '/a.js': { etag: '"1"', mtime: '1970-01-01T00:00:00.000Z', size: 1 },
-      '/b.js': { etag: '"2"', mtime: '1970-01-01T00:00:00.000Z', size: 2 },
+      '/a.js': { etag: '"1"', mtime: '2016-10-26T00:00:00.000Z', size: 1 },
+      '/b.js': { etag: '"2"', mtime: '2016-10-26T00:00:00.000Z', size: 2 },
     }, null, 2)};`)
   })
 })

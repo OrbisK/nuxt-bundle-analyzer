@@ -34,8 +34,9 @@ const logger = useLogger('nuxt-bundle-analyzer')
 
 // Fixed values for what changes on every build, as long as the values they replace so sizes stay the same.
 export const BUILD_ID = 'nuxtbndl-anlz-0000-0000-000000000000'
-const BUILD_TIMESTAMP = 1e12
-const PUBLIC_ASSET_MTIME = new Date(0).toJSON()
+export const SOURCE_DATE_EPOCH = Date.UTC(2016, 9, 26) / 1000
+const BUILD_TIMESTAMP = SOURCE_DATE_EPOCH * 1000
+const PUBLIC_ASSET_MTIME = new Date(BUILD_TIMESTAMP).toJSON()
 
 const PUBLIC_ASSETS_ID = '#nitro-internal-virtual/public-assets-data'
 
@@ -127,6 +128,8 @@ export default defineNuxtModule<ModuleOptions>({
     nuxt.options.buildId = BUILD_ID
     nuxt.options.runtimeConfig.app.buildId = BUILD_ID
     ;(nuxt as Nuxt & { _buildTimestamp?: number })._buildTimestamp = BUILD_TIMESTAMP
+    // Replaces the project's own, which usually changes with every commit.
+    process.env.SOURCE_DATE_EPOCH = String(SOURCE_DATE_EPOCH)
 
     // Sonda measures the final, minified output through its source maps. Hidden source maps
     // leave no `sourceMappingURL` comment in the built files.
